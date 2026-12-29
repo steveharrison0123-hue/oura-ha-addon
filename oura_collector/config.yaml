@@ -1,0 +1,22 @@
+name: Oura Collector
+description: Reads an Oura Ring locally with open_oura and publishes sleep data to Home Assistant.
+version: "0.1.0"
+slug: oura_collector
+stage: experimental
+arch:
+  - amd64
+startup: application
+boot: manual
+init: true
+host_dbus: true
+services:
+  - mqtt:need
+map:
+  - type: share
+    read_only: false
+options:
+  mode: history
+  sync_minutes: 30
+schema:
+  mode: list(history|collect|pair)
+  sync_minutes: int(10,720)
