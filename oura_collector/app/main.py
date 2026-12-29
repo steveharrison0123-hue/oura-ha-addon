@@ -49,7 +49,7 @@ def refresh(summary, publisher, zone, state, database="/data/oura.db"):
     if os.path.exists(database):
         summary.save(nights_from_ring(database, zone))
         summary.update_temperature_deltas()
-    for topic, payload in mqtt.messages(summary.nights(30), state.get("battery"), state.get("last_sync")):
+    for topic, payload in mqtt.messages(summary.nights(mqtt.TREND_DAYS), state.get("battery"), state.get("last_sync")):
         publisher.send(topic, payload)
     data, markdown = export(summary, zone)
     if data:

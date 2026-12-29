@@ -121,6 +121,18 @@ class Publishing(unittest.TestCase):
         self.assertIn("2026-01-31", text)
         db.close()
 
+    def test_previous_nights(self):
+        db = Summary(":memory:")
+        db.save([{"date": (datetime(2026, 1, 1) + timedelta(days=i)).date().isoformat(), "source": "oura",
+                  "bedtime_utc": "2026-01-01T00:00:00+00:00", "wake_utc": "2026-01-01T09:00:00+00:00",
+                  "total_min": i, "stages": None if i == 49 else "W" * 12 + "L" * 3 + "D"} for i in range(50) if i != 40])
+        sent = dict(mqtt.messages(db.nights(mqtt.TREND_DAYS)))
+        nights_sent = sent[mqtt.NIGHTS]["nights"]
+        self.assertEqual((len(sent[mqtt.TRENDS]["dates"]), len(nights_sent)), (44, 29))
+        self.assertEqual((nights_sent[0]["d"], nights_sent[0]["v"][0], nights_sent[0]["s"]), ("2026-01-21", 20, "W12L3D1"))
+        self.assertEqual((nights_sent[-1]["w"] - nights_sent[-1]["b"], nights_sent[-1]["s"]), (9 * 3600, ""))
+        db.close()
+
     def test_old_button_press_is_ignored(self):
         presses = []
         fake = types.SimpleNamespace(on_sync=lambda: presses.append(1))

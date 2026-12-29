@@ -1,15 +1,22 @@
 """Home Assistant entities, published through MQTT discovery with retained messages."""
 import json
 import threading
+from datetime import date, datetime, timedelta
+from itertools import groupby
 
 import paho.mqtt.client as paho
 
 BASE = "oura_ring"
 STATE, STAGES, TRENDS = f"{BASE}/state", f"{BASE}/hypnogram", f"{BASE}/trends"
+NIGHTS = f"{BASE}/nights"
 SYNC_COMMAND, STATUS = f"{BASE}/sync/set", f"{BASE}/status"
 DEVICE = {"identifiers": [BASE], "name": "Oura Ring", "manufacturer": "Oura", "model": "Ring Gen3"}
 TREND_FIELDS = ("total_min", "deep_min", "rem_min", "efficiency_pct", "rhr_bpm", "hrv_ms",
                 "temp_delta_c")
+# The order of the numbers in each night's "v" list; the dashboard card relies on it.
+NIGHT_VALUES = ("total_min", "deep_min", "rem_min", "light_min", "awake_min", "efficiency_pct",
+                "rhr_bpm", "hrv_ms", "resp_rate", "temp_delta_c", "spo2_pct")
+NIGHTS_SHOWN, TREND_DAYS = 30, 45  # the extra days let the oldest shown night have a baseline
 
 # key: (name, unit, device class, icon, decimals)
 SENSORS = {
@@ -55,14 +62,25 @@ def discovery(with_button):
                  value_template="{{ value_json.date }}", json_attributes_topic=STAGES)
     yield entity("sensor", "trends", "Trends", state_topic=TRENDS, icon="mdi:chart-line",
                  value_template="{{ value_json.newest }}", json_attributes_topic=TRENDS)
+    yield entity("sensor", "nights", "Previous nights", state_topic=NIGHTS, icon="mdi:calendar-month",
+                 value_template="{{ value_json.newest }}", json_attributes_topic=NIGHTS)
     yield entity("sensor", "status", "Collector status", state_topic=STATUS,
                  icon="mdi:information-outline", entity_category="diagnostic")
     if with_button:
         yield entity("button", "sync_now", "Sync now", command_topic=SYNC_COMMAND, icon="mdi:sync")
 
 
+def compact(night):
+    """One night in few bytes, with stages as runs ("W12L30"): Home Assistant's recorder
+    does not store more than 16 KB of attributes."""
+    stages = "".join(f"{s}{len(list(run))}" for s, run in groupby(night["stages"] or ""))
+    return {"d": night["date"], "b": int(datetime.fromisoformat(night["bedtime_utc"]).timestamp()),
+            "w": int(datetime.fromisoformat(night["wake_utc"]).timestamp()),
+            "v": [night[f] for f in NIGHT_VALUES], "s": stages}
+
+
 def messages(nights, battery=None, last_sync=None):
-    """Yield (topic, payload) for the newest night and the last 30 days."""
+    """Yield (topic, payload) for the newest night, recent nights and trends."""
     if not nights:
         return
     newest = nights[-1]
@@ -72,6 +90,9 @@ def messages(nights, battery=None, last_sync=None):
                    "stages": newest["stages"], "source": newest["source"]}
     yield TRENDS, {"newest": newest["date"], "dates": [n["date"] for n in nights],
                    **{f: [n[f] for n in nights] for f in TREND_FIELDS}}
+    first = (date.fromisoformat(newest["date"]) - timedelta(days=NIGHTS_SHOWN - 1)).isoformat()
+    yield NIGHTS, {"newest": newest["date"],
+                   "nights": [compact(n) for n in nights if n["date"] >= first]}
 
 
 class Publisher:

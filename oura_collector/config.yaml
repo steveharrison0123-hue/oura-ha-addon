@@ -1,6 +1,6 @@
 name: Oura Collector
 description: Reads an Oura Ring locally with open_oura and publishes sleep data to Home Assistant.
-version: "0.1.0"
+version: "0.1.1"
 slug: oura_collector
 stage: experimental
 arch:
