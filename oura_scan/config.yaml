@@ -1,0 +1,15 @@
+name: Oura Scan Test
+description: Checks that open_oura can find an Oura ring using this machine's Bluetooth. Scans only.
+version: "0.1.0"
+slug: oura_scan
+arch:
+  - amd64
+startup: once
+boot: manual_only
+host_dbus: true
+options:
+  scan_seconds: 20
+  passes: 3
+schema:
+  scan_seconds: int(5,60)
+  passes: int(1,10)
